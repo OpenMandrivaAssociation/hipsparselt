@@ -1,5 +1,5 @@
---- a/tensilelite/Tensile/TensileCreateLibrary/Run.py
-+++ b/tensilelite/Tensile/TensileCreateLibrary/Run.py
+--- a/tensilelite/tensilelite/TensileCreateLibrary/Run.py
++++ b/tensilelite/tensilelite/TensileCreateLibrary/Run.py
 @@ -672,8 +672,10 @@
          def composed_function(kernel):
              processed_kernel = unaryProcessKernelSource(kernel)

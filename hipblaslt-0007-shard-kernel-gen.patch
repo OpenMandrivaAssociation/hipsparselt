@@ -1,19 +1,26 @@
---- a/tensilelite/Tensile/TensileCreateLibrary/Run.py
-+++ b/tensilelite/Tensile/TensileCreateLibrary/Run.py
-@@ -28,9 +28,12 @@
- import functools
+Split gfx942 kernel generation across two fresh interpreters.
+
+The loaded logic set is 51431 assembly kernels. Forking joblib
+workers after that load is SIGKILL'd, and one in-process worker
+does not finish before the ABF rpmbuild timeout. Children write .o
+files and occupancy JSON, then return before code objects and before
+run() deletes build_tmp. The parent harvests the objects, deletes
+.tensile-shards, and writes one library. TENSILE_KERNEL_SHARDS applies
+only when the logic files total at least 200 MiB, so gfx950 stays one
+process. Apply after hipblaslt-0006 (composed_function returns
+assemble()).
+
+--- a/tensilelite/tensilelite/TensileCreateLibrary/Run.py
++++ b/tensilelite/tensilelite/TensileCreateLibrary/Run.py
+@@ -30,6 +30,7 @@
+ import gc
  import glob
  import itertools
 +import json
  import os
  import shutil
- import pickle
-+import subprocess
-+import sys
- import zlib
- from pathlib import Path
- from timeit import default_timer as timer
-@@ -678,13 +681,47 @@
+ import subprocess
+@@ -790,13 +791,48 @@
              return assemble(written_kernel)
          return composed_function
  
@@ -65,13 +72,14 @@
 +        # library are written once, after the objects are harvested.
 +        print(f"# shard child kept {len(results)} objects", flush=True)
 +        return len(uniqueAsmKernels), uniqueAsmKernels, results
++
  
      buildAssemblyCodeObjectFiles(
          asmToolchain.linker,
-@@ -1006,6 +1043,193 @@
- ################################################################################
- # Tensile Create Library
- ################################################################################
+@@ -1303,6 +1339,193 @@
+         )
+ 
+ 
 +
 +def _tensile_shard_count(logic_files):
 +    """How many fresh interpreters should generate assembly kernels.
@@ -148,7 +156,7 @@
 +        printExit("Tensile shard: LogicPath and OutputPath were not on argv")
 +    # Do not pass --keep-build-tmp. That keeps every .s file, and two gfx942
 +    # shards fill the disk (znver1 679544). assemble() unlinks each .s.
-+    return [sys.executable, "-m", "Tensile.TensileCreateLibrary", *args]
++    return [sys.executable, "-m", "tensilelite.TensileCreateLibrary", *args]
 +
 +
 +def _harvest_assembly_objects(shard_output, stash):
@@ -262,7 +270,7 @@
  @profile
  def run():
      start = timer()
-@@ -1163,6 +1387,8 @@
+@@ -1455,6 +1678,8 @@
      for logicFile in logicFiles:
          print2("#   %s" % logicFile)
  
@@ -271,12 +279,13 @@
      start_glds = timer()
      solutions, masterLibraries, libraryMapping = generateLogicDataAndSolutions(
          logicFiles, arguments, asmToolchain.assembler, isaInfoMap
-@@ -1195,6 +1421,15 @@
+@@ -1486,6 +1711,16 @@
+         compress=arguments["UseCompression"],
          removeTemporaries=not arguments["KeepBuildTmp"],
-         outputArchNames=outArchNames,
      )
 +    if os.environ.get("TENSILE_SHARD_CHILD"):
-+        # run() would otherwise write this shard's library and delete build_tmp.
++        # run() would otherwise write this shard's library and delete build_tmp
++        # before the parent can harvest the .o files.
 +        print("# shard child done", flush=True)
 +        return
 +    shard_work = outputPath / ".tensile-shards"
