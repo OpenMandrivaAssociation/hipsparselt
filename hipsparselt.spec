@@ -88,13 +88,15 @@ mkdir -p "$TMPDIR"
 CXXFLAGS=$(printf '%s' "%{optflags}" | sed -E 's/-mfpmath=[^ ]+//g; s/ -m[a-z0-9+.=]+//g')
 export CXXFLAGS
 # gfx942 logic is about 1.46 GiB. One process does not finish before the
-# ABF rpmbuild timeout. Two parallel halves (730 MiB of YAML each) are
-# SIGKILL'd together (x86_64 702800). Four shards, two at a time, keep
-# about one half resident. Each child unlinks its .s after the .o is
-# written. The parent links one library. ninja stays at 1 so gfx942 and
-# gfx950 are not both resident.
+# 36000s rpmbuild timeout. The mock root is an 80% tmpfs, so two codegen
+# processes are SIGKILL'd: halves (x86_64 702800) and quarters (znver1
+# 702838, one quarter finished in 3.9h and the rest died). Eight shards,
+# two at a time, keep about one quarter of the logic resident and still
+# finish in about half of one full pass. Each child unlinks its .s after
+# the .o is written. The parent links one library. ninja stays at 1 so
+# gfx942 and gfx950 are not both resident.
 %global tensile_jobs 1
-%global tensile_shards 4
+%global tensile_shards 8
 %cmake %{rocm_cmake_fhs} \
 	-DAMDGPU_TARGETS="gfx942;gfx950" \
 	-DGPU_TARGETS="gfx942;gfx950" \
