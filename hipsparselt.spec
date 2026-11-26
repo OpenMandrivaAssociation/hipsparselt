@@ -87,15 +87,14 @@ export TMPDIR=%{_builddir}/.hsplt-tmp
 mkdir -p "$TMPDIR"
 CXXFLAGS=$(printf '%s' "%{optflags}" | sed -E 's/-mfpmath=[^ ]+//g; s/ -m[a-z0-9+.=]+//g')
 export CXXFLAGS
-# gfx942 logic is 1.3 GiB (162 files, 88327 solutions, 51431 kernels).
-# Forking joblib after that load is SIGKILL'd. One worker reached 98% and
-# then mock Timeout(36000) (znver1 679289). Source5 runs two fresh
-# interpreters (--jobs stays 1). Each unlinks its .s after the .o is
-# written and skips code objects. The parent links one library.
-# Keeping the .s files filled the disk (znver1 679544).
-# ninja stays at 1 so gfx942 and gfx950 are not both resident.
+# gfx942 logic is about 1.46 GiB. One process does not finish before the
+# ABF rpmbuild timeout. Two parallel halves (730 MiB of YAML each) are
+# SIGKILL'd together (x86_64 702800). Four shards, two at a time, keep
+# about one half resident. Each child unlinks its .s after the .o is
+# written. The parent links one library. ninja stays at 1 so gfx942 and
+# gfx950 are not both resident.
 %global tensile_jobs 1
-%global tensile_shards 2
+%global tensile_shards 4
 %cmake %{rocm_cmake_fhs} \
 	-DAMDGPU_TARGETS="gfx942;gfx950" \
 	-DGPU_TARGETS="gfx942;gfx950" \
@@ -124,6 +123,7 @@ export CXXFLAGS
 RPM_BUILD_NCPUS=%{tensile_jobs}
 export RPM_BUILD_NCPUS
 export TENSILE_KERNEL_SHARDS=%{tensile_shards}
+export TENSILE_SHARD_PARALLEL=2
 export PYTHONUNBUFFERED=1
 %ninja_build
 
