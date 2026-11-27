@@ -88,11 +88,10 @@ mkdir -p "$TMPDIR"
 CXXFLAGS=$(printf '%s' "%{optflags}" | sed -E 's/-mfpmath=[^ ]+//g; s/ -m[a-z0-9+.=]+//g')
 export CXXFLAGS
 # gfx942 logic is about 1.46 GiB. One process does not finish before the
-# 36000s rpmbuild timeout. The mock root is an 80% tmpfs. Two-wide quarters
-# take about 9h and still die on the second wave (x86_64 702834 on c64-1:
-# shards 0, 1, and 3 finished, shard 2 was SIGKILL'd, gfx950 had not
-# started). Nine shards, three at a time, keep about one third of the logic
-# resident and finish in about a third of one full pass. Each child unlinks
+# 36000s rpmbuild timeout. The mock root is an 80% tmpfs. Nine shards, three
+# at a time, published on x86_64 (702864) and aarch64 (702871). The same
+# three-wide run was SIGKILL'd on znver1 c64-4 (702907: shards 0-6 and 8
+# died, shard 7 finished). znver1 runs two at a time. Each child unlinks
 # its .s after the .o is written. The parent links one library. ninja stays
 # at 1 so gfx942 and gfx950 are not both resident.
 %global tensile_jobs 1
@@ -125,7 +124,11 @@ export CXXFLAGS
 RPM_BUILD_NCPUS=%{tensile_jobs}
 export RPM_BUILD_NCPUS
 export TENSILE_KERNEL_SHARDS=%{tensile_shards}
+%ifarch znver1
+export TENSILE_SHARD_PARALLEL=2
+%else
 export TENSILE_SHARD_PARALLEL=3
+%endif
 export PYTHONUNBUFFERED=1
 %ninja_build
 
